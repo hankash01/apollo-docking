@@ -84,6 +84,7 @@ button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
   </div>
   <div class="bar"><i id="fbar"></i></div>
   <p class="lim" id="lim"></p>
+  <button id="snd" aria-pressed="true">Sound on</button>
  </aside>
 </main>
 
@@ -92,7 +93,7 @@ button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
  <div><b>Rotate</b><br><kbd>←</kbd> <kbd>→</kbd> add spin. Spin keeps going until you fire the other way.</div>
  <div><b>Thrust</b><br><kbd>↑</kbd> forward, <kbd>↓</kbd> back, along the nose.</div>
  <div><b>Translate</b><br><kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> slide up or down without turning.</div>
- <div><b>Other</b><br><kbd>Space</kbd> pause, <kbd>X</kbd> time warp ×4, <kbd>R</kbd> restart.</div>
+ <div><b>Other</b><br><kbd>Space</kbd> pause, <kbd>X</kbd> time warp ×4, <kbd>R</kbd> restart, <kbd>M</kbd> mute.</div>
 </section>
 
 <script>
@@ -106,6 +107,40 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 let best={};try{best=JSON.parse(localStorage.getItem('tde-best'))||{}}catch(e){}
 
+
+const CL=[[0, 6.25], [6.6, 5.65], [12.6, 5.15], [18.1, 4.55], [23.0, 3.55], [26.9, 3.65], [30.9, 4.15], [35.4, 4.45], [40.2, 4.75], [45.3, 4.15], [49.8, 5.95], [56.1, 6.15], [62.6, 3.95], [66.9, 6.35], [73.6, 3.55], [77.5, 3.35]];
+let AC=null,master,radioBuf=null,noiseBuf,rcsG,muted=false,radioBusy=0,nextRadio=0,bag=[];
+try{muted=localStorage.getItem('tde-mute')==='1'}catch(e){}
+function audioInit(){
+ if(AC){AC.resume&&AC.resume();return}
+ try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+ master=AC.createGain();master.gain.value=muted?0:.9;master.connect(AC.destination);
+ const n=AC.sampleRate*2;noiseBuf=AC.createBuffer(1,n,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+ const loop=(rate,type,f,q,gain)=>{const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;s.playbackRate.value=rate;const b=AC.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;const gn=AC.createGain();gn.gain.value=gain;s.connect(b).connect(gn).connect(master);s.start();return gn};
+ rcsG=loop(1,'bandpass',1700,.6,0);loop(.7,'bandpass',2300,1.2,.01);
+ fetch('radio.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>AC.decodeAudioData(b)).then(b=>{radioBuf=b}).catch(()=>{});
+}
+function tone(f,t0,dur,vol,type){const o=AC.createOscillator(),gn=AC.createGain();o.type=type||'sine';o.frequency.value=f;gn.gain.setValueAtTime(0,t0);gn.gain.linearRampToValueAtTime(vol,t0+.01);gn.gain.setValueAtTime(vol,t0+dur-.02);gn.gain.linearRampToValueAtTime(0,t0+dur);o.connect(gn).connect(master);o.start(t0);o.stop(t0+dur+.03)}
+function burst(t,dur,f,type,vol){const s=AC.createBufferSource();s.buffer=noiseBuf;const b=AC.createBiquadFilter();b.type=type;b.frequency.value=f;const gn=AC.createGain();gn.gain.setValueAtTime(vol,t);gn.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(b).connect(gn).connect(master);s.start(t);s.stop(t+dur+.05)}
+function radio(){
+ if(!AC||!radioBuf||AC.currentTime<radioBusy)return false;
+ if(!bag.length)bag=CL.map((_,i)=>i).sort(()=>Math.random()-.5);
+ const c=CL[bag.pop()],t=AC.currentTime+.05;
+ tone(2525,t,.25,.09);
+ const s=AC.createBufferSource();s.buffer=radioBuf;const gn=AC.createGain();gn.gain.value=.9;s.connect(gn).connect(master);s.start(t+.35,c[0],c[1]);
+ tone(2475,t+.45+c[1],.25,.09);radioBusy=t+c[1]+1;return true;
+}
+function clunk(hard){const t=AC.currentTime,o=AC.createOscillator(),gn=AC.createGain();o.frequency.setValueAtTime(hard?85:120,t);o.frequency.exponentialRampToValueAtTime(38,t+.45);
+ gn.gain.setValueAtTime(hard?.9:.6,t);gn.gain.exponentialRampToValueAtTime(.001,t+.6);o.connect(gn).connect(master);o.start(t);o.stop(t+.65);burst(t,hard?.9:.25,hard?2600:900,'lowpass',hard?.7:.35)}
+function alarm(t){for(let i=0;i<4;i++){tone(750,t+i*.5,.22,.05,'square');tone(2000,t+i*.5+.22,.22,.035,'square')}}
+function sfxDock(){if(!AC)return;clunk(false);const t=AC.currentTime;for(let i=0;i<12;i++)burst(t+.9+i*.05+Math.random()*.02,.05,3000,'highpass',.4);
+ setTimeout(()=>{if(radioBusy<AC.currentTime+5){radioBusy=0;radio()}},1800)}
+function sfxFail(h){if(!AC)return;rcsG.gain.setTargetAtTime(0,AC.currentTime,.02);if(/Collision|Hard/.test(h))clunk(true);else if(/bounced/.test(h))clunk(false);alarm(AC.currentTime+.3)}
+function sfxFrame(){if(!AC)return;const f=S.mode==='play'?S.fire:{},n=['rl','rr','fw','bk','up','dn'].filter(k=>f[k]).length;
+ rcsG.gain.setTargetAtTime(n?.1+.05*n:0,AC.currentTime,.02);
+ if(S.mode==='play'&&AC.currentTime>nextRadio&&radio())nextRadio=AC.currentTime+9+Math.random()*11}
+function setMute(m){muted=m;try{localStorage.setItem('tde-mute',m?'1':'0')}catch(e){}if(master)master.gain.setTargetAtTime(m?0:.9,AC.currentTime,.03);
+ const b=$('snd');b.textContent=m?'Sound off':'Sound on';b.setAttribute('aria-pressed',String(!m))}
 function reset(){
  S={x:8.5,y:(Math.random()-.5)*.8,vx:.2+Math.random()*.08,vy:(Math.random()-.5)*.05,a:(Math.random()-.5)*3*D,w:(Math.random()-.5)*.5*D,
   fuel:100,t:0,mode:'ready',warp:1,ext:0,fire:{},done:0,
@@ -146,9 +181,9 @@ function contact(m){
  if(w>L.w)bad.push(`rotating ${w.toFixed(1)}°/s (max ${L.w})`);
  if(bad.length){const hard=cl>L.v*2.5||att>30;return over(hard?'Hard contact':'Probe bounced off',(hard?'The probe slammed into the LM. ':'The capture latches didn’t engage. ')+'Out of limits: '+bad.join(', ')+'.')}
  const p=Math.max(0,Math.round(1000-lat/L.lat*180-att/L.att*140-lv/L.lv*80-w/L.w*60-Math.abs(cl-L.v*.35)/L.v*120-(100-S.fuel)*2.5-S.t*.4));
- S.res={p,lat,att,cl,fuel:S.fuel,t:S.t};S.mode='ext';S.fire={};S.a=Math.PI;S.w=0;S.y=0;S.x=TIP;S.vx=S.vy=0;
+ S.res={p,lat,att,cl,fuel:S.fuel,t:S.t};sfxDock();S.mode='ext';S.fire={};S.a=Math.PI;S.w=0;S.y=0;S.x=TIP;S.vx=S.vy=0;
 }
-function over(h,p){S.mode='over';S.fire={};showOv(h,p,'Try again')}
+function over(h,p){S.mode='over';S.fire={};sfxFail(h);showOv(h,p,'Try again')}
 function result(){
  const r=S.res,L=LV[lvl],b=best[lvl]||0,nb=r.p>b;
  if(nb){best[lvl]=r.p;try{localStorage.setItem('tde-best',JSON.stringify(best))}catch(e){}}
@@ -156,7 +191,7 @@ function result(){
  showOv(gr,`<span class="sc mono">${r.p}</span><br>Hard dock confirmed and the LM is out of the adapter. Offset ${r.lat.toFixed(2)} m, attitude ${r.att.toFixed(1)}°, closing ${r.cl.toFixed(2)} m/s, ${r.fuel.toFixed(0)}% RCS left, ${mmss(r.t)} elapsed.<br>${nb?'New best on '+L.n+'.':'Best on '+L.n+': '+b+'.'}`,'Fly again');
 }
 function showOv(h,p,b){$('ovh').textContent=h;$('ovp').innerHTML=p;$('go').textContent=b;$('ov').hidden=false;$('go').focus()}
-function start(){reset();S.mode='play';$('ov').hidden=true;stage.focus()}
+function start(){audioInit();reset();S.mode='play';if(AC)nextRadio=AC.currentTime+2.5;$('ov').hidden=true;stage.focus()}
 
 function puffs(dt){
  const f=S.mode==='play'?S.fire:{},c=Math.cos(S.a),s=Math.sin(S.a);
@@ -343,7 +378,7 @@ function frame(now){
  if(S.mode==='play'){const T=dt*S.warp,n=Math.ceil(T*120);for(let i=0;i<n&&S.mode==='play';i++)step(T/n)}
  else if(S.mode==='ext'){S.ext+=.3*dt*S.warp;S.t+=dt*S.warp;for(const p of S.pan){p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=p.w*dt}
   if(S.ext>3.5&&!S.done){S.done=1;result()}}
- puffs(S.mode==='pause'?0:dt);draw();scope();hud();requestAnimationFrame(frame);
+ puffs(S.mode==='pause'?0:dt);sfxFrame();draw();scope();hud();requestAnimationFrame(frame);
 }
 
 function fit(){dpr=Math.min(2,devicePixelRatio||1);W=stage.clientWidth;H=stage.clientHeight;cv.width=W*dpr;cv.height=H*dpr;sc.width=sc.clientWidth*dpr;sc.height=sc.clientHeight*dpr}
@@ -358,6 +393,7 @@ addEventListener('keydown',e=>{
  if(e.key===' '&&e.target.tagName!=='BUTTON'&&(S.mode==='play'||S.mode==='pause')){S.mode=S.mode==='play'?'pause':'play';S.fire={}}
  if(kk==='r')start();
  if(kk==='x')S.warp=S.warp===1?4:1;
+ if(kk==='m')setMute(!muted);
 });
 addEventListener('keyup',e=>{keys[e.key]=false;if(e.key==='Shift')keys.Shift=false});
 addEventListener('blur',()=>{keys={}});
@@ -368,6 +404,7 @@ $('lv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)re
  for(const x of $('lv').children)x.classList.toggle('on',x===b);limits()});
 $('go').addEventListener('click',start);
 stage.addEventListener('pointerdown',()=>stage.focus());
+$('snd').addEventListener('click',()=>{audioInit();setMute(!muted)});setMute(muted);
 reset();limits();requestAnimationFrame(frame);
 }
 </script>
