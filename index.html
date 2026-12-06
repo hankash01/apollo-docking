@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apollo Docking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: mission control at 3 a.m. Tense, quiet, exact.
+   IDEA: a spacecraft instrument panel wrapped around a window onto Earth orbit
+   PICTURE: the live TD&E scene over Earth's limb: CSM, LM, S-IVB, drifting SLA panels
+   COLOUR and TYPE: black space, panel grey, DSKY electroluminescent green, abort red; Barlow Condensed + Plex Mono digits
+   LAYOUT: game window dominant, instrument column on the right, stacks under 860px */
+:root{color-scheme:dark;--bg:#05070c;--panel:#12161b;--edge:#2a3139;--ink:#e8ecef;--dim:#8f99a3;--el:#6dffa8;--bad:#ff5a4d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+button{font:500 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--edge);background:#1b2128;color:var(--ink);cursor:pointer}
+button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>.top{padding:20px max(4vw,16px) 14px;display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline;max-width:1400px;margin:0 auto}.top h1{font-size:clamp(30px,4vw,44px)}.top p{margin:0;color:var(--dim);max-width:62ch}</style>
+<header class="top"><h1>Transposition &amp; Docking</h1><p>Separate from the S-IVB, turn the command module around, dock nose-first on the lunar module, then pull it free.</p></header>
+
+<style>
+.game{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:0 max(4vw,16px) 18px;max-width:1400px;margin:0 auto}
+.fig{position:relative;height:min(72vh,660px);min-height:360px;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:#000;outline:none}
+.fig:focus-visible{border-color:var(--el)}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;left:12px;top:10px;font-size:13px;color:var(--dim);pointer-events:none}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(3,5,9,.74);padding:16px;text-align:center}
+.ov[hidden]{display:none}
+.card{max-width:460px}
+.card h2{font-size:clamp(30px,4vw,46px);margin-bottom:10px}
+.card p{color:#c9d0d6;margin:0 0 16px}
+.sc{font-size:52px;color:var(--el);line-height:1.1}
+.lv{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
+.lv button.on{border-color:var(--el);color:var(--el)}
+.go{background:var(--el);color:#04140b;border-color:var(--el);font-weight:700;padding:0 30px}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.scope{width:100%;aspect-ratio:1.7;display:block;background:#020403;border-radius:8px;border:1px solid var(--edge)}
+.cap{font-size:13px;color:var(--dim);margin:-6px 0 0}
+.ro{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:14px;align-items:baseline}
+.ro span{color:var(--dim)}
+.ro output{font-family:"IBM Plex Mono",monospace;font-size:15px;text-align:right;color:var(--el);white-space:nowrap}
+.ro output.bad{color:var(--bad)}
+.bar{height:8px;background:#222a31;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--el);width:100%}
+.ph h2{font-size:22px;margin-bottom:2px}.ph p{margin:0;font-size:14px;color:#c3cad1}
+.lim{font-size:13px;color:var(--dim);margin:0}
+.pad{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (pointer:coarse){.pad{display:grid}}
+.pad button{min-height:52px;touch-action:none;user-select:none}
+@media(max-width:860px){.game{grid-template-columns:minmax(0,1fr)}.fig{height:60vh}}
+</style>
+<main class="game">
+ <div>
+  <div class="fig" id="stage" tabindex="0" aria-label="Docking game. Arrow keys fly the spacecraft.">
+   <canvas id="c"></canvas>
+   <div class="tag mono" id="tag"></div>
+   <div class="ov" id="ov"><div class="card">
+    <h2 id="ovh">Transposition &amp; Docking</h2>
+    <p id="ovp">The separation charges have fired. Your CSM is drifting away from the S-IVB with the lunar module exposed behind you. Stop, turn 180°, and drive the probe into the LM's drogue inside the contact limits.</p>
+    <div class="lv" id="lv"><button data-l="cadet">Cadet</button><button data-l="flight" class="on">Flight</button><button data-l="collins">Collins</button></div>
+    <button class="go" id="go">Start</button>
+   </div></div>
+  </div>
+  <div class="pad" id="pad">
+   <button data-k="a_rl">↺ Turn</button><button data-k="a_fw">Forward</button><button data-k="a_rr">Turn ↻</button>
+   <button data-k="a_up">Slide up</button><button data-k="a_bk">Back</button><button data-k="a_dn">Slide down</button>
+  </div>
+ </div>
+ <aside class="panel">
+  <div class="ph"><h2 id="ph">Stand by</h2><p id="php">Choose a difficulty and start.</p></div>
+  <canvas class="scope" id="scope"></canvas>
+  <p class="cap">Crew optical alignment sight: put the cross dead center on the disk.</p>
+  <div class="ro">
+   <span>Range to drogue</span><output id="rng">–</output>
+   <span>Closing rate</span><output id="cls">–</output>
+   <span>Off-axis offset</span><output id="lat">–</output>
+   <span>Lateral drift</span><output id="lvr">–</output>
+   <span>Attitude error</span><output id="att">–</output>
+   <span>Rotation rate</span><output id="rot">–</output>
+   <span>RCS propellant</span><output id="fuel">–</output>
+  </div>
+  <div class="bar"><i id="fbar"></i></div>
+  <p class="lim" id="lim"></p>
+ </aside>
+</main>
+
+<style>.help{padding:4px max(4vw,16px) 40px;max-width:1400px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 28px;color:#c3cad1;font-size:15px}.help b{color:var(--ink);font-weight:500}kbd{font:500 13px "IBM Plex Mono",monospace;border:1px solid var(--edge);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#161b21;color:var(--ink);white-space:nowrap}</style>
+<section class="help">
+ <div><b>Rotate</b><br><kbd>←</kbd> <kbd>→</kbd> add spin. Spin keeps going until you fire the other way.</div>
+ <div><b>Thrust</b><br><kbd>↑</kbd> forward, <kbd>↓</kbd> back, along the nose.</div>
+ <div><b>Translate</b><br><kbd>Shift</kbd>+<kbd>↑</kbd> <kbd>↓</kbd> slide up or down without turning.</div>
+ <div><b>Other</b><br><kbd>Space</kbd> pause, <kbd>X</kbd> time warp ×4, <kbd>R</kbd> restart.</div>
+</section>
+
+<script>
+{
+const D=Math.PI/180,$=id=>document.getElementById(id);
+const cv=$('c'),g=cv.getContext('2d'),sc=$('scope'),sg=sc.getContext('2d'),stage=$('stage');
+const LV={cadet:{n:'Cadet',v:.6,lat:.5,att:8,lv:.25,w:2},flight:{n:'Flight',v:.35,lat:.25,att:4,lv:.12,w:1},collins:{n:'Collins',v:.2,lat:.12,att:2,lv:.06,w:.5}};
+let lvl='flight',S,W=1,H=1,dpr=1,cam={x:3,y:0,s:20},keys={},parts=[];
+const stars=Array.from({length:240},()=>[Math.random(),Math.random(),Math.random()*1.3+.4,Math.random()]);
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+let best={};try{best=JSON.parse(localStorage.getItem('tde-best'))||{}}catch(e){}
+
+function reset(){
+ S={x:8.5,y:(Math.random()-.5)*.8,vx:.2+Math.random()*.08,vy:(Math.random()-.5)*.05,a:(Math.random()-.5)*3*D,w:(Math.random()-.5)*.5*D,
+  fuel:100,t:0,mode:'ready',warp:1,ext:0,fire:{},done:0,
+  pan:[{x:-5,y:2.97,vx:.06,vy:.2,a:36*D,w:4*D},{x:-5,y:-2.97,vx:.05,vy:-.18,a:-36*D,w:-3.5*D}]};
+ parts=[];cam={x:3,y:0,s:Math.min(30,W/36)};
+}
+function tip(){const c=Math.cos(S.a),s=Math.sin(S.a);return{x:S.x+TIP*c,y:S.y+TIP*s,vx:S.vx-S.w*TIP*s,vy:S.vy+S.w*TIP*c}}
+const HP=[[3.85,.46],[3.85,-.46],[2,1.15],[2,-1.15],[.5,1.96],[.5,-1.96],[-1.45,2.3],[-1.45,-2.3],[-4.5,1.96],[-4.5,-1.96],[-7.2,1.25],[-7.2,-1.25],[-5.07,-3.32]];
+const inStack=(x,y)=>x<-.05&&x>-28.6&&Math.abs(y)<(x>-.6?.5:x>-1.3?1.7:x>-4.5?2.6:x>-5?2.3:x>-25.8?3.3:1.05);
+function hit(){const c=Math.cos(S.a),s=Math.sin(S.a);return HP.some(([u,v])=>inStack(S.x+u*c-v*s,S.y+u*s+v*c))}
+
+function step(dt){
+ const k=keys,sh=!!k.Shift,f=S.fuel>0;
+ const rl=f&&!!(k.ArrowLeft||k.a_rl),rr=f&&!!(k.ArrowRight||k.a_rr),
+  fw=f&&!!((k.ArrowUp&&!sh)||k.a_fw),bk=f&&!!((k.ArrowDown&&!sh)||k.a_bk),
+  up=f&&!!((k.ArrowUp&&sh)||k.a_up),dn=f&&!!((k.ArrowDown&&sh)||k.a_dn);
+ S.fire={rl,rr,fw,bk,up,dn};
+ const c=Math.cos(S.a),s=Math.sin(S.a);
+ S.w+=((rl?1:0)-(rr?1:0))*4*D*dt;
+ const T=((fw?1:0)-(bk?1:0))*.12,U=((up?1:0)-(dn?1:0))*.06;
+ S.vx+=T*c*dt;S.vy+=(T*s+U)*dt;
+ S.fuel=Math.max(0,S.fuel-dt*((rl||rr?.8:0)+(fw||bk?.6:0)+(up||dn?.6:0)));
+ const ptx=S.x+TIP*c;
+ S.x+=S.vx*dt;S.y+=S.vy*dt;S.a+=S.w*dt;S.t+=dt;
+ for(const p of S.pan){p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=p.w*dt}
+ const m=tip();
+ if(ptx>0&&m.x<=0&&Math.abs(m.y)<.5)return contact(m);
+ if(inStack(m.x,m.y))return over('Collision','The probe hit the LM structure instead of the drogue.');
+ if(hit())return over('Collision','The spacecraft struck the LM and S-IVB stack. That would have ended the mission.');
+ if(Math.hypot(S.x,S.y)>140)return over('Lost contact','You drifted 140 m from the S-IVB. Null your rates before you burn more gas.');
+}
+function contact(m){
+ const L=LV[lvl],att=Math.abs(wrap(S.a-Math.PI))/D,cl=-m.vx,lat=Math.abs(m.y),lv=Math.abs(m.vy),w=Math.abs(S.w)/D,bad=[];
+ if(cl>L.v)bad.push(`closing ${cl.toFixed(2)} m/s (max ${L.v})`);
+ if(lat>L.lat)bad.push(`offset ${lat.toFixed(2)} m (max ${L.lat})`);
+ if(att>L.att)bad.push(`attitude ${att.toFixed(1)}° off (max ${L.att}°)`);
+ if(lv>L.lv)bad.push(`lateral drift ${lv.toFixed(2)} m/s (max ${L.lv})`);
+ if(w>L.w)bad.push(`rotating ${w.toFixed(1)}°/s (max ${L.w})`);
+ if(bad.length){const hard=cl>L.v*2.5||att>30;return over(hard?'Hard contact':'Probe bounced off',(hard?'The probe slammed into the LM. ':'The capture latches didn’t engage. ')+'Out of limits: '+bad.join(', ')+'.')}
+ const p=Math.max(0,Math.round(1000-lat/L.lat*180-att/L.att*140-lv/L.lv*80-w/L.w*60-Math.abs(cl-L.v*.35)/L.v*120-(100-S.fuel)*2.5-S.t*.4));
+ S.res={p,lat,att,cl,fuel:S.fuel,t:S.t};S.mode='ext';S.fire={};S.a=Math.PI;S.w=0;S.y=0;S.x=TIP;S.vx=S.vy=0;
+}
+function over(h,p){S.mode='over';S.fire={};showOv(h,p,'Try again')}
+function result(){
+ const r=S.res,L=LV[lvl],b=best[lvl]||0,nb=r.p>b;
+ if(nb){best[lvl]=r.p;try{localStorage.setItem('tde-best',JSON.stringify(best))}catch(e){}}
+ const gr=r.p>=850?'Textbook docking':r.p>=650?'Clean capture':r.p>=400?'Hard dock, latches holding':'Captured, barely';
+ showOv(gr,`<span class="sc mono">${r.p}</span><br>Hard dock confirmed and the LM is out of the adapter. Offset ${r.lat.toFixed(2)} m, attitude ${r.att.toFixed(1)}°, closing ${r.cl.toFixed(2)} m/s, ${r.fuel.toFixed(0)}% RCS left, ${mmss(r.t)} elapsed.<br>${nb?'New best on '+L.n+'.':'Best on '+L.n+': '+b+'.'}`,'Fly again');
+}
+function showOv(h,p,b){$('ovh').textContent=h;$('ovp').innerHTML=p;$('go').textContent=b;$('ov').hidden=false;$('go').focus()}
+function start(){reset();S.mode='play';$('ov').hidden=true;stage.focus()}
+
+function puffs(dt){
+ const f=S.mode==='play'?S.fire:{},c=Math.cos(S.a),s=Math.sin(S.a);
+ const add=(u,v,dx,dy,wd)=>{const wx=S.x+u*c-v*s,wy=S.y+u*s+v*c,ex=wd?dx:dx*c-dy*s,ey=wd?dy:dx*s+dy*c;
+  for(let i=0;i<2;i++)parts.push({x:wx,y:wy,vx:S.vx+ex*(2.5+Math.random())+(Math.random()-.5)*.7,vy:S.vy+ey*(2.5+Math.random())+(Math.random()-.5)*.7,l:.5})};
+ if(f.rl)add(-1.45,2.38,0,1);if(f.rr)add(-1.45,-2.38,0,-1);
+ if(f.fw){add(-1.95,2.08,-1,0);add(-1.95,-2.08,-1,0)}if(f.bk){add(-.95,2.08,1,0);add(-.95,-2.08,1,0)}
+ if(f.up){add(-1.45,2.3,0,-1,1);add(-1.45,-2.3,0,-1,1)}if(f.dn){add(-1.45,2.3,0,1,1);add(-1.45,-2.3,0,1,1)}
+ for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}parts=parts.filter(p=>p.l>0);
+}
+
+function poly(p,f){g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=f;g.fill();g.stroke()}
+function lg(y0,y1,st){const q=g.createLinearGradient(0,y0,0,y1);st.forEach((c,i)=>q.addColorStop(i/(st.length-1),c));return q}
+function rect(x,y,w,h,f){g.fillStyle=f;g.fillRect(x,y,w,h);g.strokeRect(x,y,w,h)}
+
+const TIP=4.7;
+const SV=['#6f767d','#b9bfc4','#eef1f3','#f8f9fa','#a3aab0'];
+const crk=Array.from({length:46},(_,i)=>{const r=n=>((Math.sin(i*12.9898+n*78.233)*43758.5453)%1+1)%1;return[-4.45+r(1)*1.55,-2.05+r(2)*4.1,(r(3)-.5)*.5,(r(4)-.5)*.5]});
+function line(x0,y0,x1,y1,c,w){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()}
+function cyl(x,w,R,a,px){g.strokeStyle=`rgba(0,0,0,${a})`;g.lineWidth=px;g.beginPath();for(let k=-75;k<=75;k+=15){const y=R*Math.sin(k*D);g.moveTo(x,y);g.lineTo(x+w,y)}g.stroke()}
+function drawStack(px){
+ const E=px,K='rgba(0,0,0,.4)';g.lineWidth=E;g.strokeStyle=K;
+ // J-2 engine and thrust structure
+ poly([[-28.6,-1.05],[-27.4,-.8],[-26.2,-.55],[-26.2,.55],[-27.4,.8],[-28.6,1.05]],lg(-1.05,1.05,['#1b1d20','#4d5258','#7a8087','#2a2d31']));
+ g.lineWidth=E;g.strokeStyle=K;rect(-26.2,-1.4,.4,2.8,'#3e4247');
+ // aft skirt with roll pattern
+ rect(-25.8,-3.3,2.3,6.6,lg(-3.3,3.3,SV));g.fillStyle='#15181b';g.fillRect(-25.8,-3.3,2.3,2.2);g.fillRect(-25.8,1.1,2.3,1.1);cyl(-25.8,2.3,3.3,.18,E);
+ for(const sy of[1,-1]){g.lineWidth=E;g.strokeStyle=K;poly([[-25.6,3.3*sy],[-25.35,3.9*sy],[-24.15,3.9*sy],[-23.9,3.3*sy]],'#e6e9eb');g.fillStyle='#202327';g.fillRect(-25.6,3.62*sy-.1,.25,.2)}
+ // propellant tanks section
+ g.lineWidth=E;g.strokeStyle=K;rect(-23.5,-3.3,12.6,6.6,lg(-3.3,3.3,SV));
+ g.fillStyle='rgba(0,0,0,.12)';for(const x of[-21.8,-17.6,-13.2])g.fillRect(x,-3.3,.05,6.6);
+ rect(-23.3,1.55,12.2,.32,lg(1.55,1.87,['#9ca3a9','#f4f6f7']));
+ g.fillStyle='#15181b';g.fillRect(-11.6,-3.3,.7,3.3);
+ // forward skirt + instrument unit
+ rect(-10.9,-3.3,2.9,6.6,lg(-3.3,3.3,SV));cyl(-10.9,2.9,3.3,.15,E);g.fillStyle='#15181b';g.fillRect(-10.9,1.1,2.9,1.1);
+ g.lineWidth=E;g.strokeStyle=K;rect(-8,-3.3,.9,6.6,lg(-3.3,3.3,['#8b8f93','#d9d6cf','#eeebe4','#a8aaa9']));
+ g.fillStyle='#3b3f44';for(const y of[-2.4,-.9,.5,2])g.fillRect(-7.85,y,.6,.35);
+}
+function drawSLA(px){
+ g.lineWidth=px;g.strokeStyle='rgba(0,0,0,.4)';
+ poly([[-7.1,-3.3],[-5,-2.97],[-5,2.97],[-7.1,3.3]],lg(-3.3,3.3,['#80878e','#c5cacf','#e4e7ea','#9aa1a8']));
+ g.fillStyle='rgba(0,0,0,.25)';for(let x=-6.9;x<-5;x+=.35)g.fillRect(x,-3.1,.03,6.2);
+ line(-5,2.97,-5,-2.97,'#5d6369',.08);
+ for(const p of S.pan){g.save();g.translate(p.x,p.y);g.rotate(p.a);g.lineWidth=px;g.strokeStyle='rgba(0,0,0,.4)';
+  poly([[0,-.1],[6.4,-.06],[6.4,.12],[0,.16]],lg(-.1,.16,['#9da4aa','#e8ebed']));
+  g.fillStyle='rgba(0,0,0,.25)';for(let x=.6;x<6.3;x+=.8)g.fillRect(x,-.08,.03,.22);g.restore()}
+}
+function drawLM(ex,px){
+ g.save();g.translate(ex,0);const K='rgba(0,0,0,.45)';g.lineWidth=px;g.strokeStyle=K;
+ const GO=['#6b4b10','#b88a2c','#f2d36e','#d6ad45','#8a6418'];
+ poly([[-5.15,-.8],[-4.5,-.45],[-4.5,.45],[-5.15,.8]],lg(-.8,.8,['#2a2c2f','#6d7177','#3a3d41']));
+ // descent stage
+ rect(-4.5,-2.11,1.65,4.22,lg(-2.11,2.11,GO));
+ g.fillStyle='#17181a';g.fillRect(-4.35,-.78,1.35,1.56);g.fillRect(-4.5,-2.11,1.65,.32);g.fillRect(-4.5,1.79,1.65,.32);
+ g.strokeStyle='rgba(255,240,190,.45)';g.lineWidth=px;g.beginPath();for(const c of crk){if(Math.abs(c[1])<.8&&c[0]>-4.35&&c[0]<-3)continue;g.moveTo(c[0],c[1]);g.lineTo(c[0]+c[2]*.3,c[1]+c[3]*.3)}g.stroke();
+ // folded landing gear (edge legs)
+ for(const sy of[1,-1]){line(-3.1,2.05*sy,-1.55,2.5*sy,'#c9a54e',.16);line(-4.35,2.05*sy,-1.8,2.38*sy,'#8d7a4a',.07);line(-3.6,2.08*sy,-2.1,2.42*sy,'#8d7a4a',.06);
+  g.fillStyle='#d8bd6a';g.strokeStyle=K;g.lineWidth=px;g.beginPath();g.ellipse(-1.35,2.6*sy,.13,.47,0,0,7);g.fill();g.stroke()}
+ // ascent stage
+ g.lineWidth=px;g.strokeStyle=K;
+ poly([[-2.85,1.2],[-2.3,1.65],[-1,1.65],[-.75,1.35],[-.6,.6],[-.6,-1],[-.95,-1.25],[-1,-2.15],[-2.3,-2.15],[-2.45,-1.25],[-2.85,-1]],lg(-2.15,1.65,['#2b2e33','#4a4f56','#7d838a','#a9afb5','#5a6067']));
+ rect(-2.3,-2.15,1.3,.9,lg(-2.15,-1.25,['#141518','#33363b']));
+ g.fillStyle='rgba(255,255,255,.12)';g.fillRect(-2.6,-.9,1.9,1.4);
+ g.fillStyle='rgba(0,0,0,.25)';g.fillRect(-1.95,-.85,.03,1.3);g.fillRect(-1.3,-.85,.03,1.3);
+ poly([[-1.35,1.65],[-.88,1.65],[-.8,1.38],[-1.25,1.28]],'#07090c');line(-1.28,1.6,-.95,1.6,'rgba(140,190,255,.6)',.03);
+ rect(-2.75,.75,.55,.5,'#1d2024');
+ for(const sy of[1,-1]){const y0=sy>0?1.65:-2.15;g.lineWidth=px;g.strokeStyle=K;rect(-1.8,y0+(sy>0?0:-.32),.45,.32,'#d9dcdf');
+  line(-1.98,y0+.16*sy,-1.8,y0+.16*sy,'#2a2d31',.08);line(-1.35,y0+.16*sy,-1.17,y0+.16*sy,'#2a2d31',.08);rect(-1.67,y0+(sy>0?.32:-.5),.19,.18,'#2a2d31')}
+ // antennas, radar, docking target, tunnel, drogue
+ line(-.6,1.15,-.35,1.15,'#999',.06);g.fillStyle='#e2e5e8';g.beginPath();g.ellipse(-.3,1.15,.08,.3,0,0,7);g.fill();
+ line(-.6,-.75,-.3,-.75,'#999',.05);g.fillStyle='#d2d6da';g.beginPath();g.ellipse(-.26,-.75,.06,.22,0,0,7);g.fill();
+ line(-.6,-.35,.2,-.55,'#b5b9bd',.025);line(-.6,.25,.05,.45,'#b5b9bd',.025);
+ line(-.6,.88,-.12,.88,'#cfd3d6',.04);line(-.12,.72,-.12,1.04,'#0d0f11',.06);
+ g.lineWidth=px;g.strokeStyle=K;rect(-.6,-.5,.55,1,lg(-.5,.5,['#6b7178','#c4c9ce','#8c9399']));
+ poly([[0,-.48],[-.08,-.5],[-.3,-.12],[-.3,.12],[-.08,.5],[0,.48]],'#1f2327');
+ g.restore();
+}
+function drawCSM(px){
+ const K='rgba(0,0,0,.42)';g.lineWidth=px;g.strokeStyle=K;
+ // high-gain antenna on its boom
+ line(-4.2,-1.96,-4.85,-2.85,'#9aa0a6',.09);
+ for(const [x,y] of[[-4.88,-2.95],[-5.25,-2.95],[-4.88,-3.32],[-5.25,-3.32]]){g.fillStyle='#e8eaec';g.beginPath();g.arc(x,y,.17,0,7);g.fill();g.stroke()}
+ g.fillStyle='#5b6167';g.beginPath();g.arc(-5.065,-3.135,.07,0,7);g.fill();
+ // SPS engine bell
+ poly([[-4.5,-.55],[-4.9,-.62],[-5.4,-.78],[-6.3,-1.02],[-7.2,-1.25],[-7.2,1.25],[-6.3,1.02],[-5.4,.78],[-4.9,.62],[-4.5,.55]],lg(-1.25,1.25,['#4c5156','#a6acb2','#d9dde0','#7b8187']));
+ poly([[-4.5,-.55],[-4.9,-.62],[-5.4,-.78],[-5.4,.78],[-4.9,.62],[-4.5,.55]],lg(-.78,.78,['#1c1e21','#4a4e53','#26292c']));
+ g.strokeStyle='rgba(0,0,0,.22)';g.lineWidth=px;g.beginPath();for(const [x,h] of[[-5.8,.89],[-6.25,1.01],[-6.75,1.13]]){g.moveTo(x,-h);g.lineTo(x,h)}g.stroke();
+ g.strokeStyle=K;rect(-4.6,-1.84,.1,3.68,'#2f3236');
+ // service module body
+ rect(-4.5,-1.96,4.7,3.92,lg(-1.96,1.96,SV));cyl(-4.5,4.7,1.96,.2,px);
+ g.fillStyle='rgba(255,255,255,.75)';g.fillRect(-4.1,-1.45,2,.95);
+ g.strokeStyle='rgba(0,0,0,.14)';g.beginPath();for(let y=-1.4;y<-.5;y+=.09){g.moveTo(-4.1,y);g.lineTo(-2.1,y)}g.stroke();
+ g.strokeStyle=K;rect(-.45,-1.96,.65,3.92,lg(-1.96,1.96,['#9aa1a7','#f6f7f8','#ffffff','#b7bdc2']));
+ g.strokeStyle='rgba(0,0,0,.2)';g.beginPath();for(let x=-.4;x<.2;x+=.075){g.moveTo(x,-1.9);g.lineTo(x,1.9)}g.stroke();
+ // flag and lettering
+ g.save();g.scale(1,-1);g.fillStyle='#1b1e22';g.font='700 .34px "Barlow Condensed",sans-serif';g.textBaseline='middle';g.fillText('UNITED STATES',-3.9,-1.02);
+ const fx=-1.12,fy=-1.27;for(let i=0;i<7;i++){g.fillStyle=i%2?'#f4f4f4':'#b3262e';g.fillRect(fx,fy+i*.06,.55,.06)}g.fillStyle='#283c7a';g.fillRect(fx,fy,.24,.24);g.restore();
+ // scimitar antennas
+ g.strokeStyle='#c9cdd1';g.lineWidth=.06;for(const sy of[1,-1]){g.beginPath();g.moveTo(-3.4,1.96*sy);g.quadraticCurveTo(-2.9,2.5*sy,-2.4,1.96*sy);g.stroke()}
+ // RCS quads (two in profile, one face-on)
+ g.lineWidth=px;g.strokeStyle=K;
+ for(const sy of[1,-1]){poly([[-1.85,1.96*sy],[-1.7,2.3*sy],[-1.2,2.3*sy],[-1.05,1.96*sy]],'#eceef0');
+  g.fillStyle='#2a2d31';g.fillRect(-1.98,2.08*sy-.05,.14,.1);g.fillRect(-1.06,2.08*sy-.05,.14,.1);g.fillRect(-1.5,2.3*sy+(sy>0?0:-.13),.1,.13)}
+ rect(-1.75,-.32,.6,.64,'#eceef0');g.fillStyle='#2a2d31';for(const [x,y] of[[-1.68,-.25],[-1.3,-.25],[-1.68,.17],[-1.3,.17]])g.fillRect(x,y,.08,.08);
+ // command module
+ g.strokeStyle=K;rect(.2,-1.93,.3,3.86,'#8f959b');
+ poly([[.5,-1.9],[.58,-1.96],[3.45,-.55],[3.73,-.42],[3.73,.42],[3.45,.55],[.58,1.96],[.5,1.9]],lg(-1.96,1.96,['#7b8187','#cfd4d8','#ffffff','#e3e7ea','#9aa1a7']));
+ rect(.42,-1.9,.1,3.8,'#6e5032');
+ g.strokeStyle='rgba(0,0,0,.13)';g.beginPath();for(const y of[-1.3,-.65,0,.65,1.3]){g.moveTo(.6,y);g.lineTo(3.45,y*.28)}g.stroke();
+ g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=.03;g.beginPath();g.roundRect(1.25,-.5,.95,1,.12);g.stroke();
+ g.fillStyle='#0a0d10';g.beginPath();g.arc(1.85,0,.11,0,7);g.fill();
+ for(const sy of[1,-1]){const t=.5,x=.58+(3.45-.58)*t,y=(1.96+(.55-1.96)*t)*sy;
+  poly([[x-.22,y-.04*sy],[x+.18,y-.23*sy],[x+.15,y-.42*sy],[x-.25,y-.24*sy]],'#0a0d10');
+  g.fillStyle='#2a2d31';g.beginPath();g.arc(1.05,1.55*sy,.06,0,7);g.arc(2.9,.82*sy,.05,0,7);g.fill()}
+ g.lineWidth=px;g.strokeStyle=K;rect(3.73,-.46,.12,.92,'#8d9399');
+ // docking probe
+ line(3.85,0,4.58,0,'#6b7076',.09);line(3.85,.36,4.28,.07,'#80868c',.05);line(3.85,-.36,4.28,-.07,'#80868c',.05);
+ poly([[4.5,-.09],[4.7,0],[4.5,.09]],'#d7dbde');
+}
+function draw(){
+ const ex=S.mode==='ext'?S.ext:0,sx=S.x+ex,r=Math.hypot(tip().x,tip().y);
+ const dx=Math.abs(sx-ex)+(r<14?18:26),dy=Math.abs(S.y)+16;
+ const ts=Math.max(3,Math.min(50,W/dx,H/dy));
+ cam.x+=((sx+ex)/2-2-cam.x)*.08;cam.y+=(S.y/2-cam.y)*.08;cam.s+=(ts-cam.s)*.05;
+ g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#02040a';g.fillRect(0,0,W,H);
+ for(const st of stars){g.fillStyle=`rgba(255,255,255,${.25+.55*st[3]})`;g.fillRect(st[0]*W,st[1]*H*.85,st[2],st[2])}
+ const R=Math.max(W,H)*1.5,ecx=W*.3,ecy=H+R*.88;
+ let q=g.createRadialGradient(ecx,ecy,R*.98,ecx,ecy,R*1.06);q.addColorStop(0,'rgba(120,180,255,.55)');q.addColorStop(1,'rgba(120,180,255,0)');
+ g.fillStyle=q;g.beginPath();g.arc(ecx,ecy,R*1.06,0,7);g.fill();
+ q=g.createLinearGradient(0,ecy-R,W,ecy-R*.7);q.addColorStop(0,'#5d9be0');q.addColorStop(.45,'#1f5aa6');q.addColorStop(1,'#06152c');
+ g.fillStyle=q;g.beginPath();g.arc(ecx,ecy,R,0,7);g.fill();
+ g.fillStyle='rgba(255,255,255,.16)';for(let i=0;i<7;i++){g.beginPath();g.ellipse(ecx-R*.12+i*R*.05,ecy-R+18+(i%3)*14,60+i*9,5,-.03,0,7);g.fill()}
+
+ const s=cam.s*dpr;g.setTransform(s,0,0,-s,W*dpr/2-cam.x*s,H*dpr/2+cam.y*s);
+ const px=dpr/s;g.lineWidth=px;g.strokeStyle='rgba(0,0,0,.4)';
+ if(S.mode==='play'){const L=LV[lvl];g.fillStyle='rgba(109,255,168,.07)';g.fillRect(0,-L.lat,60,2*L.lat);
+  g.save();g.setLineDash([6*px,6*px]);g.strokeStyle='rgba(109,255,168,.4)';g.beginPath();g.moveTo(0,0);g.lineTo(60,0);g.stroke();g.restore()}
+ drawStack(px);
+ const ex2=S.mode==='ext'?S.ext:0;drawLM(ex2,px);drawSLA(px);
+ g.save();g.translate(sx,S.y);g.rotate(S.a);drawCSM(px);g.restore();
+ for(const p of parts){g.fillStyle=`rgba(230,240,255,${Math.min(1,p.l*1.6)})`;g.beginPath();g.arc(p.x,p.y,.12+(.5-p.l)*.9,0,7);g.fill()}
+}
+
+function scope(){
+ const w=sc.width,h=sc.height,cx=w/2,cy=h/2,k=w*.45/(7*D),m=tip();
+ sg.setTransform(1,0,0,1,0,0);sg.fillStyle='#020403';sg.fillRect(0,0,w,h);
+ const b=X=>wrap(Math.atan2(-m.y,X-m.x)-S.a),r=Math.max(.3,Math.hypot(m.x,m.y));
+ const bd=b(0),bc=b(.5);
+ if(S.mode==='ready'){}
+ else if(Math.abs(bd)<7*D){
+  const rd=Math.min(h*.42,Math.max(4,Math.atan(1.1/r)*k)),rc=Math.min(h*.3,Math.max(3,Math.atan(.38/r)*k));
+  sg.fillStyle='#d9dde0';sg.beginPath();sg.arc(cx-bd*k,cy,rd,0,7);sg.fill();
+  sg.strokeStyle='#0a0a0a';sg.lineWidth=Math.max(2,rc*.22);const x=cx-bc*k;
+  sg.beginPath();sg.moveTo(x-rc,cy);sg.lineTo(x+rc,cy);sg.moveTo(x,cy-rc);sg.lineTo(x,cy+rc);sg.stroke();
+ }else{sg.fillStyle='#8f99a3';sg.font=`${13*dpr}px Barlow,sans-serif`;sg.textAlign='center';
+  sg.fillText('Target out of field',cx,cy-14*dpr);sg.fillText(bd>0?'◀ turn left (←)':'turn right (→) ▶',cx,cy+22*dpr)}
+ sg.strokeStyle='rgba(109,255,168,.85)';sg.lineWidth=dpr;sg.beginPath();
+ sg.moveTo(0,cy);sg.lineTo(w,cy);sg.moveTo(cx,0);sg.lineTo(cx,h);
+ for(let i=-6;i<=6;i++){const x=cx+i*k*D;sg.moveTo(x,cy-(i%5?4:9)*dpr);sg.lineTo(x,cy+(i%5?4:9)*dpr)}sg.stroke();
+}
+
+function set(id,v,bad){const o=$(id);o.textContent=v;o.classList.toggle('bad',!!bad)}
+function hud(){
+ const m=tip(),L=LV[lvl],r=Math.hypot(m.x,m.y),cl=-(m.x*m.vx+m.y*m.vy)/(r||1),att=wrap(S.a-Math.PI)/D,w=S.w/D,live=S.mode==='play'||S.mode==='pause';
+ set('rng',r.toFixed(2)+' m');set('cls',cl.toFixed(3)+' m/s',live&&cl>L.v);
+ set('lat',(m.y>=0?'+':'')+m.y.toFixed(2)+' m',live&&Math.abs(m.y)>L.lat);set('lvr',(m.vy>=0?'+':'')+m.vy.toFixed(3)+' m/s',live&&Math.abs(m.vy)>L.lv);
+ set('att',(att>=0?'+':'')+att.toFixed(1)+'°',live&&Math.abs(att)>L.att);set('rot',(w>=0?'+':'')+w.toFixed(2)+'°/s',live&&Math.abs(w)>L.w);
+ set('fuel',S.fuel.toFixed(1)+'%',S.fuel<15);$('fbar').style.width=S.fuel+'%';$('fbar').style.background=S.fuel<15?'var(--bad)':'';
+ $('tag').textContent=`MET ${mmss(S.t)}`+(S.warp>1?'  ·  time ×4':'')+(S.mode==='pause'?'  ·  PAUSED':'');
+ let h,p;
+ if(S.mode==='ext'){h='Extraction';p='Capture latches closed. Backing away from the S-IVB with the LM.'}
+ else if(!live){h='Stand by';p='Choose a difficulty and start.'}
+ else if(S.fuel<=0){h='RCS depleted';p='No propellant left. You can only drift now.'}
+ else if(Math.abs(att)>25){h='1 · Stop and turn around';p='Kill the drift with ↓, then spin 180° with ← →. Fire the opposite key to stop the spin.'}
+ else if(r>10){h='2 · Line up on the axis';p='Center the cross on the disk. Use Shift+↑↓ to slide onto the green corridor and null your drift.'}
+ else{h='3 · Final approach';p='Creep in. Every readout green at contact means capture.'}
+ $('ph').textContent=h;$('php').textContent=p;
+}
+function limits(){const L=LV[lvl];$('lim').textContent=`${L.n} contact limits: closing ≤ ${L.v} m/s, offset ≤ ${L.lat} m, attitude ≤ ${L.att}°, drift ≤ ${L.lv} m/s, rotation ≤ ${L.w}°/s.`}
+
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(S.mode==='play'){const T=dt*S.warp,n=Math.ceil(T*120);for(let i=0;i<n&&S.mode==='play';i++)step(T/n)}
+ else if(S.mode==='ext'){S.ext+=.3*dt*S.warp;S.t+=dt*S.warp;for(const p of S.pan){p.x+=p.vx*dt;p.y+=p.vy*dt;p.a+=p.w*dt}
+  if(S.ext>3.5&&!S.done){S.done=1;result()}}
+ puffs(S.mode==='pause'?0:dt);draw();scope();hud();requestAnimationFrame(frame);
+}
+
+function fit(){dpr=Math.min(2,devicePixelRatio||1);W=stage.clientWidth;H=stage.clientHeight;cv.width=W*dpr;cv.height=H*dpr;sc.width=sc.clientWidth*dpr;sc.height=sc.clientHeight*dpr}
+const ro=new ResizeObserver(fit);ro.observe(stage);ro.observe(sc);fit();
+
+const GK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '];
+addEventListener('keydown',e=>{
+ if(GK.includes(e.key)&&e.target.tagName!=='BUTTON')e.preventDefault();
+ keys[e.key]=true;
+ if(e.repeat)return;
+ const kk=e.key.toLowerCase();
+ if(e.key===' '&&e.target.tagName!=='BUTTON'&&(S.mode==='play'||S.mode==='pause')){S.mode=S.mode==='play'?'pause':'play';S.fire={}}
+ if(kk==='r')start();
+ if(kk==='x')S.warp=S.warp===1?4:1;
+});
+addEventListener('keyup',e=>{keys[e.key]=false;if(e.key==='Shift')keys.Shift=false});
+addEventListener('blur',()=>{keys={}});
+for(const b of $('pad').querySelectorAll('button')){const k=b.dataset.k;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;try{b.setPointerCapture(e.pointerId)}catch(x){}});
+ for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{keys[k]=false})}
+$('lv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lvl=b.dataset.l;
+ for(const x of $('lv').children)x.classList.toggle('on',x===b);limits()});
+$('go').addEventListener('click',start);
+stage.addEventListener('pointerdown',()=>stage.focus());
+reset();limits();requestAnimationFrame(frame);
+}
+</script>
+</body></html>
