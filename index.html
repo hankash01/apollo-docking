@@ -36,6 +36,17 @@ button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
 .sc{font-size:52px;color:var(--el);line-height:1.1}
 .lv{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:14px}
 .lv button.on{border-color:var(--el);color:var(--el)}
+.ov{overflow:auto}
+#subf{display:flex;gap:8px;justify-content:center;margin-top:14px}#subf[hidden]{display:none}
+#nm{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--edge);background:#0d1115;color:var(--ink);width:11em}
+#nm:focus-visible{outline:2px solid var(--el);outline-offset:2px}
+.lb{margin:16px auto 0;text-align:left;border-top:1px solid var(--edge);padding-top:12px;max-width:340px}
+.lb h3{font:700 18px "Barlow Condensed",sans-serif;margin:0 0 6px}
+#lbl{margin:0;padding:0;list-style:none;counter-reset:r}
+#lbl li{display:flex;gap:10px;font:500 14px "IBM Plex Mono",monospace;padding:2px 0;counter-increment:r}
+#lbl li::before{content:counter(r)".";color:var(--dim);width:2.2em}
+#lbl li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#lbl li b{color:var(--el);font-weight:500}#lbl li.me span,#lbl li.me b{color:#ffd166}
+#lbm{margin:6px 0 0;font-size:13px;color:var(--dim)}
 .go{background:var(--el);color:#04140b;border-color:var(--el);font-weight:700;padding:0 30px}
 .panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .scope{width:100%;aspect-ratio:1.7;display:block;background:#020403;border-radius:8px;border:1px solid var(--edge)}
@@ -47,6 +58,7 @@ button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
 .bar{height:8px;background:#222a31;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--el);width:100%}
 .ph h2{font-size:22px;margin-bottom:2px}.ph p{margin:0;font-size:14px;color:#c3cad1}
 .lim{font-size:13px;color:var(--dim);margin:0}
+.call{margin:-4px 0 0;font:500 14px "IBM Plex Mono",monospace;color:var(--el)}.call[hidden]{display:none}
 .g8{display:flex;flex-direction:column;gap:6px}.g8[hidden]{display:none}.sw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.sw button{min-height:40px;padding:0 4px;font-size:15px}
 .sw button{position:relative}.ht{position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:#3a4048}.nohint .ht{display:none}
 #dia{width:100%;height:auto;display:block}#dia text{font:600 .34px Barlow,sans-serif;fill:#c3cad1;text-anchor:middle}.nodia #dia,.nodia #diacap{display:none}
@@ -67,6 +79,8 @@ button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
     <div class="lv" id="msn"><button data-m="tde" class="on">Extraction · Earth orbit</button><button data-m="lor">Rendezvous · lunar orbit</button><button data-m="g8">Gemini 8 · first docking</button></div>
     <div class="lv" id="lv"><button data-l="cadet">Cadet</button><button data-l="flight" class="on">Flight</button><button data-l="collins">Collins</button></div>
     <button class="go" id="go">Start</button> <button id="prac" hidden>Practice the spin</button>
+    <form id="subf" hidden><input id="nm" maxlength="12" autocomplete="nickname" placeholder="Your name" aria-label="Name for the leaderboard"><button type="submit" id="subb">Submit score</button></form>
+    <div class="lb"><h3 id="lbh">Top 10</h3><ol id="lbl"></ol><p id="lbm"></p></div>
    </div></div>
   </div>
   <div class="pad" id="pad">
@@ -77,6 +91,7 @@ button:focus-visible{outline:2px solid var(--el);outline-offset:2px}
  <aside class="panel" id="pn">
   <div class="ph"><h2 id="ph">Stand by</h2><p id="php">Choose a difficulty and start.</p></div>
   <canvas class="scope" id="scope"></canvas>
+  <p class="call" id="call" hidden></p>
   <p class="cap" id="cap">Crew optical alignment sight: put the cross dead center on the disk.</p>
   <div class="ro">
    <span>Range to drogue</span><output id="rng">–</output>
@@ -294,13 +309,14 @@ function contact(m){
 }
 function over(h,p){S.mode='over';S.fire={};sfxFail(h);showOv(h,p,S.prac?'Full mission':'Try again')}
 function result(){
+ setTimeout(offerSubmit);
  const r=S.res,L=LV[lvl],bk=ms==='tde'?lvl:ms+'-'+lvl,b=best[bk]||0,nb=!S.prac&&r.p>b;
  if(nb){best[bk]=r.p;try{localStorage.setItem('tde-best',JSON.stringify(best))}catch(e){}}
 const gr=r.g8&&r.abort?'Mission aborted':r.g8?(r.p>=850?'Armstrong would approve':r.p>=600?'Spacecraft stable':r.p>=350?'Stable, but it was close':'Alive, barely'):r.p>=850?'Textbook docking':r.p>=650?'Clean capture':r.p>=400?'Hard dock, latches holding':'Captured, barely';
  if(r.g8)return showOv(gr,`<span class="sc mono">${r.p}</span><br>${S.prac?'Practice run, so this score isn’t saved. ':''}${r.abort?'Spin stopped, but mission rules now require an immediate return: early splashdown in the Pacific, just like the real Gemini 8.':'Spin stopped and the mission continues on its flight plan, something the real crew never got to do.'} ${r.how} Peak spin ${r.maxw.toFixed(0)}°/s, recovery took ${r.t.toFixed(0)} s, reentry rings A ${r.fa.toFixed(0)}% / B ${r.fb.toFixed(0)}%${r.ring?' (one ring saved for reentry)':''}. Docking offset ${r.lat.toFixed(2)} m.<br>${S.prac?'':nb?'New best on '+L.n+'.':'Best on '+L.n+': '+b+'.'}`,S.prac?'Full mission':'Fly again');
  showOv(gr,`<span class="sc mono">${r.p}</span><br>${MIS[ms].done} Offset ${r.lat.toFixed(2)} m, attitude ${r.att.toFixed(1)}°, closing ${r.cl.toFixed(2)} m/s, ${r.fuel.toFixed(0)}% RCS left, ${mmss(r.t)} elapsed.<br>${nb?'New best on '+L.n+'.':'Best on '+L.n+': '+b+'.'}`,'Fly again');
 }
-function showOv(h,p,b){$('ovh').textContent=h;$('ovp').innerHTML=p;$('go').textContent=b;$('ov').hidden=false;$('go').focus()}
+function showOv(h,p,b){$('subf').hidden=true;loadLB();$('ovh').textContent=h;$('ovp').innerHTML=p;$('go').textContent=b;$('ov').hidden=false;$('go').focus()}
 function startPractice(){start();lastPrac=true;const L=LV[lvl];
  S.prac=1;S.dk={lat:0,att:0,cl:L.v*.35,lv:0,w:0};S.ph='docked';S.stT=S.t+2;S.a=Math.PI;S.x=TIPN;S.y=0;S.vx=S.vy=S.w=0}
 function start(){lastPrac=false;audioInit();reset();S.mode='play';if(AC)nextRadio=AC.currentTime+2.5;$('ov').hidden=true;stage.focus()}
@@ -489,7 +505,7 @@ function scope(){
   for(let j=ez>.02?3:0;j>=0;j--){const gx=x+(j?(Math.random()-.5)*ez*w*.25:0);sg.strokeStyle=(Math.abs(wd)>.5?'rgba(255,90,77,':'rgba(109,255,168,')+(j?.35:1)+')';sg.beginPath();sg.moveTo(gx,cy-h*.3);sg.lineTo(gx,cy+h*.3);sg.stroke()}
   sg.fillStyle='#8f99a3';sg.font=`${12*dpr}px Barlow,sans-serif`;sg.textAlign='center';sg.fillText('Rate needle · full scale ±60°/s',cx,h-10*dpr);return}
  const b=X=>wrap(Math.atan2(-m.y,X-m.x)-S.a+S.T.a),r=Math.max(.3,Math.hypot(m.x,m.y));
- const dk=S.mode==='ext',bd=dk?0:b(0),bc=dk?0:b(.5);
+ const dk=S.mode==='ext',bd=dk?0:b(0),bc=dk?0:b(ms==='lor'?1.2:.5);
  if(S.mode==='ready'){}
  else if(Math.abs(bd)<FOV*D){
   const rd=Math.min(h*.42,Math.max(4,Math.atan(1.1/r)*k)),rc=Math.min(h*.3,Math.max(3,Math.atan(.38/r)*k));
@@ -510,7 +526,8 @@ function hud(){
  set('lat',(m.y>=0?'+':'')+m.y.toFixed(3)+' m',chk&&Math.abs(m.y)>L.lat);set('lvr',(m.vy>=0?'+':'')+m.vy.toFixed(3)+' m/s',chk&&Math.abs(m.vy)>L.lv);
  set('att',(att>=0?'+':'')+att.toFixed(2)+'°',chk&&Math.abs(att)>L.att);set('rot',(w>=0?'+':'')+w.toFixed(2)+'°/s',chk&&Math.abs(w)>L.w);
  const G=ms==='g8'&&S.ph&&S.ph!=='dock',rf=G&&(S.ra||S.rb),fv=rf?(S.fa+S.fb)/2:S.fuel;$('fl').textContent=ms==='g8'?(rf?'Reentry rings A / B':'OAMS propellant'):'RCS propellant';
- $('cap').textContent=G?'Rate needle: keep it centered. Red means you’re still turning.':'Crew optical alignment sight: put the cross dead center on the disk.';
+ $('cap').textContent=G?'Rate needle: keep it centered. Red means you’re still turning.':ms==='lor'?'Alignment sight. Disk off the crosshair: you’re pointing off. Cross off the disk: you’re off Eagle’s docking axis, so slide until it re-centers. As Eagle rocks, the cross drifts.':'Crew optical alignment sight: put the cross dead center on the disk.';
+ const ce=$('call');if(ms==='lor'&&lvl!=='collins'&&live){if(!S.cT||S.t-S.cT>=5){const f=(v,n)=>(v>=0?'+':'−')+Math.abs(v).toFixed(n);S.cT=S.t;S.cTx=`Eagle: “Attitude ${f(S.T.a/D,1)}°, rate ${f(S.T.w/D,2)}°/s.”`}ce.textContent=S.cTx;ce.hidden=false}else ce.hidden=true;
  const ez=G?Math.max(0,Math.min(1,(Math.abs(w)-30)/90)):0,wj=w*(1+(Math.random()-.5)*ez*.5);
  if(G){for(const i of['rng','cls','lat','lvr','att'])set(i,'—');set('rot',(wj>=0?'+':'')+wj.toFixed(2)+'°/s',Math.abs(w)>.5)}
  set('fuel',rf?`${S.fa.toFixed(0)}% / ${S.fb.toFixed(0)}%`:fv.toFixed(1)+'%',fv<15);
@@ -556,6 +573,7 @@ const ro=new ResizeObserver(fit);ro.observe(stage);ro.observe(sc);fit();
 
 const GK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '];
 addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT')return;
  if(GK.includes(e.key)&&e.target.tagName!=='BUTTON')e.preventDefault();
  keys[e.key]=true;
  if(e.repeat)return;
@@ -566,7 +584,7 @@ addEventListener('keydown',e=>{
  if(kk==='m')setMute(!muted);
  if(kk==='u')undock();if(kk==='o')sw('oams');if(kk==='a')sw('ra');if(kk==='b')sw('rb');if(/^[1-8]$/.test(e.key))sw('thr',+e.key-1);
 });
-addEventListener('keyup',e=>{keys[e.key]=false;if(e.key==='Shift')keys.Shift=false});
+addEventListener('keyup',e=>{if(e.target.tagName==='INPUT')return;keys[e.key]=false;if(e.key==='Shift')keys.Shift=false});
 addEventListener('blur',()=>{keys={}});
 for(let i=0;i<8;i++)$('t'+i).addEventListener('click',()=>sw('thr',i));
 $('bO').addEventListener('click',()=>sw('oams'));$('bA').addEventListener('click',()=>sw('ra'));$('bB').addEventListener('click',()=>sw('rb'));$('bU').addEventListener('click',undock);
@@ -574,14 +592,34 @@ for(const b of $('pad').querySelectorAll('[data-k]')){const k=b.dataset.k;
  b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;try{b.setPointerCapture(e.pointerId)}catch(x){}});
  for(const ev of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>{keys[k]=false})}
 $('lv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lvl=b.dataset.l;
- for(const x of $('lv').children)x.classList.toggle('on',x===b);limits()});
+ for(const x of $('lv').children)x.classList.toggle('on',x===b);limits();loadLB()});
+
+const BN={tde:'Extraction',lor:'Lunar rendezvous',g8:'Gemini 8'};
+let lbReq=0,mine=null;
+function renderLB(rows,hi){const ol=$('lbl');ol.textContent='';
+ for(const r of rows){const li=document.createElement('li'),n=document.createElement('span'),sc=document.createElement('b');n.textContent=r.name;sc.textContent=String(r.score);li.append(n,sc);if(hi&&r.at===hi.at&&r.name===hi.name)li.className='me';ol.append(li)}}
+async function loadLB(){const id=++lbReq,bd=ms+'-'+lvl;$('lbh').textContent=`Top 10 · ${BN[ms]} · ${LV[lvl].n}`;
+ try{const r=await fetch('/api/scores?board='+bd);if(id!==lbReq)return;const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(r.status===503?(j.error||''):'nf');renderLB(j.top||[],mine);$('lbm').textContent=j.top&&j.top.length?'':'No scores yet. Be the first.'}
+ catch(e){if(id!==lbReq)return;renderLB([]);$('lbm').textContent=e.message&&e.message!=='nf'?e.message:'The leaderboard works on the Vercel version of the game.'}}
+function offerSubmit(){if(!S.res||S.prac)return;let nm='';try{nm=localStorage.getItem('tde-name')||''}catch(e){}
+ $('nm').value=nm;$('subb').disabled=false;$('subf').hidden=false;S.pend={board:ms+'-'+lvl,score:S.res.p}}
+$('subf').addEventListener('submit',async e=>{e.preventDefault();const p=S.pend;if(!p)return;const name=$('nm').value.trim();
+ if(!/^[A-Za-z0-9 _.-]{1,12}$/.test(name)){$('lbm').textContent='Use 1–12 letters, digits, spaces, _ . or -.';return}
+ try{localStorage.setItem('tde-name',name)}catch(x){}
+ $('subb').disabled=true;$('lbm').textContent='Sending…';
+ try{const r=await fetch('/api/scores',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...p,name})});const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||'The leaderboard works on the Vercel version of the game.');
+  S.pend=null;$('subf').hidden=true;const me=(j.top||[]).find(x=>x.name===name&&x.score===p.score);mine=me||null;lbReq++;renderLB(j.top||[],mine);
+  $('lbm').textContent=j.rank&&j.rank<=10?`You’re #${j.rank}.`:j.rank?`You’re #${j.rank}, just off the top 10.`:'Score saved.'}
+ catch(x){$('subb').disabled=false;$('lbm').textContent=x.message}});
 $('go').addEventListener('click',start);$('prac').addEventListener('click',startPractice);
-function setMis(m){ms=m;lastPrac=false;$('prac').hidden=m!=='g8';for(const x of $('msn').children)x.classList.toggle('on',x.dataset.m===m);$('sub').textContent=MIS[m].sub;
+function setMis(m){ms=m;setTimeout(loadLB);lastPrac=false;$('prac').hidden=m!=='g8';for(const x of $('msn').children)x.classList.toggle('on',x.dataset.m===m);$('sub').textContent=MIS[m].sub;
  $('ovh').textContent=MIS[m].h;$('ovp').textContent=MIS[m].intro;$('go').textContent='Start';reset()}
 $('msn').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMis(b.dataset.m)});
 stage.addEventListener('pointerdown',()=>stage.focus());
 $('snd').addEventListener('click',()=>{audioInit();setMute(!muted)});setMute(muted);
-reset();limits();requestAnimationFrame(frame);
+reset();limits();loadLB();requestAnimationFrame(frame);
 }
 </script>
 </body></html>
